@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Menu, X, User, Globe, ChevronDown, GraduationCap, Video, LogOut, Home, Compass, CreditCard, Lightbulb, Info, Sparkles, Repeat, LayoutDashboard, Palette } from 'lucide-react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Menu, X, User, Globe, ChevronDown, GraduationCap, Video, LogOut, Home, Compass, CreditCard, Lightbulb, Info, Sparkles, Repeat, LayoutDashboard, Palette, HelpCircle, Link2, LayoutGrid } from 'lucide-react';
+import { Link, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useLanguage, SUPPORTED_LANGUAGES } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
 
@@ -15,10 +15,22 @@ const navLinks = [
   { name: 'Explore',       path: '/explore',       icon: Compass },
   { name: 'How We Do It',  path: '/how-we-do-it',  icon: Lightbulb },
   { name: 'VLQ - VISION', path: '/vlq-vision', icon: Sparkles },
-  { name: 'Essential Learning',       path: '/courses',       icon: GraduationCap },
-  { name: 'Creative Learning', path: '/creative-learning', icon: Palette },
-  { name: 'Video Tutorials', path: '/tutorials',   icon: Video },
   { name: 'Plans',          path: '/plans',         icon: CreditCard },
+];
+
+// Grouped under the single "VLQ Content" dropdown in the main nav,
+// instead of each being its own top-level item — keeps the navbar
+// from running out of room as more content types are added. "More…"
+// points at Library, the catch-all for everything a learner has
+// generated or saved.
+const contentLinks = [
+  { name: 'Videos',             path: '/tutorials',         icon: Video },
+  { name: 'AMIVI',               path: '/amivi',              icon: Sparkles },
+  { name: 'AMICO',               path: '/amico',              icon: Palette },
+  { name: 'Quizzes',             path: '/quiz',                icon: HelpCircle },
+  { name: 'Essential Learning',  path: '/courses',            icon: GraduationCap },
+  { name: 'Creative Learning',   path: '/creative-learning',  icon: Link2 },
+  { name: 'More…',               path: '/library',            icon: LayoutGrid },
 ];
 
 function LanguageSwitcher() {
@@ -43,6 +55,62 @@ function LanguageSwitcher() {
           </option>
         ))}
       </select>
+    </div>
+  );
+}
+
+// The "VLQ Content" nav dropdown — desktop only (mobile lists these
+// links inline instead, see the mobile menu below). Highlights itself
+// when the current route is one of its own links, the same way a
+// plain NavLink would.
+function ContentDropdown() {
+  const [open, setOpen] = useState(false);
+  const { t } = useLanguage();
+  const location = useLocation();
+  const isActive = contentLinks.some((link) => location.pathname === link.path);
+
+  return (
+    <div className="relative flex-shrink-0">
+      <button
+        onClick={() => setOpen(!open)}
+        className={`flex items-center gap-1.5 px-3 lg:px-4 py-2.5 rounded-xl font-bold text-xl transition-all flex-shrink-0 border-2 ${
+          isActive
+            ? 'bg-white text-indigo-700 shadow-md border-white'
+            : 'text-white border-white/20 hover:bg-white/15 hover:border-white/40'
+        }`}
+      >
+        <LayoutGrid className="w-6 h-6" />
+        <span>{t('VLQ Content')}</span>
+        <ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <>
+          {/* Click-away catcher, same pattern as the user menu below */}
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div className="absolute left-0 mt-2 w-60 bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden z-50">
+            <div className="px-4 py-2.5 border-b border-slate-100">
+              <p className="text-xs font-bold text-slate-400 uppercase tracking-wide">{t('Click to view content')}</p>
+            </div>
+            {contentLinks.map((link) => {
+              const Icon = link.icon;
+              return (
+                <NavLink
+                  key={link.name}
+                  to={link.path}
+                  onClick={() => setOpen(false)}
+                  className={({ isActive: linkActive }) =>
+                    `flex items-center gap-2.5 px-4 py-3 text-sm font-bold transition-colors ${
+                      linkActive ? 'text-indigo-700 bg-indigo-50' : 'text-black hover:bg-slate-50'
+                    }`
+                  }
+                >
+                  <Icon className="w-4 h-4" /> {t(link.name)}
+                </NavLink>
+              );
+            })}
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -173,6 +241,7 @@ export default function Navbar() {
               </NavLink>
             );
           })}
+          <ContentDropdown />
         </nav>
 
         {/* Right actions */}
@@ -252,6 +321,27 @@ export default function Navbar() {
               </NavLink>
             );
           })}
+
+          <p className="px-4 pt-3 pb-1 text-xs font-bold text-slate-400 uppercase tracking-wide">{t('VLQ Content')}</p>
+          {contentLinks.map((link) => {
+            const Icon = link.icon;
+            return (
+              <NavLink
+                key={link.name}
+                to={link.path}
+                onClick={() => setIsOpen(false)}
+                className={({ isActive }) =>
+                  `flex items-center gap-3 w-full px-4 py-3.5 rounded-xl font-bold text-lg transition-colors ${
+                    isActive ? 'text-indigo-700 bg-indigo-50' : 'text-black hover:bg-slate-50'
+                  }`
+                }
+              >
+                <Icon className="w-6 h-6" />
+                <span>{t(link.name)}</span>
+              </NavLink>
+            );
+          })}
+
           <div className="pt-3 mt-2 border-t border-slate-200 flex flex-col gap-3">
             <div className="px-1">
               <p className="text-sm font-bold text-slate-800 truncate">{user?.name}</p>
