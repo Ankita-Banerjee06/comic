@@ -157,7 +157,7 @@ def test_avatar_generate_does_not_save_a_broken_avatar_when_blocked():
 
 
 # ============================================================
-# The other one-off image endpoints that share the same fix
+# The other one-off image endpoints that share the same fix\
 # ============================================================
 
 def test_amico_regenerate_panel_uses_resilient_wrapper_and_400s_when_blocked():
