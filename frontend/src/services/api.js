@@ -491,6 +491,7 @@ export async function generateAmico({
   avatarId = null,
   presetAvatar = null,
   teacherAvatar = null,
+  parentAvatar = null,
   backgroundSetting = null,
 } = {}) {
   const response = await fetch(
@@ -511,6 +512,7 @@ export async function generateAmico({
         avatar_id: avatarId,
         preset_avatar: presetAvatar,
         teacher_avatar: teacherAvatar,
+        parent_avatar: parentAvatar,
         background_setting: backgroundSetting,
       }),
     }

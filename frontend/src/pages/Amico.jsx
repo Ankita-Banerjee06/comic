@@ -67,10 +67,24 @@ const PRESET_AVATARS = [
   { key: 'rohan', name: 'Rohan', gender: 'male', color: '#f59e0b', category: 'student' },
   { key: 'mitali', name: 'Mitali', gender: 'female', color: '#3b82f6', category: 'student' },
   { key: 'study_team', name: 'Study Team', gender: 'group', color: '#22c55e', category: 'student' },
+  { key: 'parents', name: 'Parents', gender: 'group', color: '#a855f7', category: 'parent' },
 ];
 
 const PRESET_TEACHER_AVATARS = PRESET_AVATARS.filter((a) => a.category === 'teacher');
 const PRESET_STUDENT_AVATARS = PRESET_AVATARS.filter((a) => a.category === 'student');
+const PRESET_PARENT_AVATARS = PRESET_AVATARS.filter((a) => a.category === 'parent');
+
+// The "Daily Check-in" quick-start source (see `source === 'quickstart'`
+// below) needs no AMIVI material and no typing — this is the ready-made
+// topic it starts from. The user can still edit it before generating.
+const DEFAULT_QUICK_TOPIC =
+  'A parent asks, "So, what did you learn at school yesterday?" ' +
+  'The child recalls a lesson and explains it in their own ' +
+  'words, pointing to simple pictures as they go. Then the ' +
+  'parent asks a genuine, practical follow-up question about ' +
+  "something nearby — like why a plant sits by a window — and " +
+  'the child answers by applying what they learned, ending with ' +
+  'a moment that makes the learning visible in everyday life.';
 
 // Quick-pick story backgrounds. Keys must match backend
 // PRESET_BACKGROUNDS exactly (backend/main.py).
@@ -155,12 +169,15 @@ export default function Amico() {
   const [mode, setMode] = useState(null); // null | 'comic' | 'photostory'
   const [comingSoonNotice, setComingSoonNotice] = useState(null);
 
-  // Source: free-typed homework topic, or imported AMIVI content
-  const [source, setSource] = useState('amivi'); // 'text' | 'amivi'
+  // Source: free-typed homework topic, or imported AMIVI content, or
+  // a ready-made everyday topic ('quickstart') that needs no typing
+  // or AMIVI material at all — see DEFAULT_QUICK_TOPIC below.
+  const [source, setSource] = useState('amivi'); // 'text' | 'amivi' | 'quickstart'
   const [textInput, setTextInput] = useState('');
   const [extraInstructions, setExtraInstructions] = useState('');
   const [amiviProjects, setAmiviProjects] = useState([]);
   const [selectedProjectId, setSelectedProjectId] = useState('');
+  const [quickTopic, setQuickTopic] = useState(DEFAULT_QUICK_TOPIC);
 
   // Comic layout options
   const [panelsPerPage, setPanelsPerPage] = useState(4);
@@ -176,6 +193,9 @@ export default function Amico() {
   // be picked together.
   const [selectedPresetAvatar, setSelectedPresetAvatar] = useState(null);
   const [selectedTeacherAvatar, setSelectedTeacherAvatar] = useState(null);
+  // Optional third role, alongside the teacher/student above — see
+  // PRESET_PARENT_AVATARS.
+  const [selectedParentAvatar, setSelectedParentAvatar] = useState(null);
   const [avatarName, setAvatarName] = useState('');
   const [avatarStyle, setAvatarStyle] = useState('');
   const [avatarUploading, setAvatarUploading] = useState(false);
@@ -394,7 +414,11 @@ export default function Amico() {
   // ============================================================
 
   const canGenerate =
-    source === 'text' ? !!textInput.trim() : !!selectedProjectId;
+    source === 'text'
+      ? !!textInput.trim()
+      : source === 'quickstart'
+        ? !!quickTopic.trim()
+        : !!selectedProjectId;
 
   const handleGenerate = async () => {
     if (!canGenerate) return;
@@ -406,7 +430,11 @@ export default function Amico() {
     try {
       const data = await generateAmico({
         homeworkPrompt:
-          source === 'amivi' ? extraInstructions.trim() : textInput.trim(),
+          source === 'amivi'
+            ? extraInstructions.trim()
+            : source === 'quickstart'
+              ? quickTopic.trim()
+              : textInput.trim(),
         language,
         sourceProjectId:
           source === 'amivi' ? Number(selectedProjectId) : null,
@@ -416,6 +444,7 @@ export default function Amico() {
         avatarId: selectedAvatarId,
         presetAvatar: selectedPresetAvatar,
         teacherAvatar: selectedTeacherAvatar,
+        parentAvatar: selectedParentAvatar,
         backgroundSetting: selectedBackground,
       });
 
@@ -962,6 +991,24 @@ export default function Amico() {
               >
                 ✍️ {t('Paste Text')}
               </button>
+              <button
+                onClick={() => {
+                  setSource('quickstart');
+                  // The Daily Check-in arc (ask, recall, explain,
+                  // apply, visible payoff) is written for a 6-panel
+                  // comic — default the layout to that so the story
+                  // fits its structure out of the box; the user can
+                  // still change it below.
+                  setPanelsPerPage(6);
+                  setPagesCount(1);
+                }}
+                className={`flex-1 py-3 rounded-2xl font-bold transition-all ${source === 'quickstart'
+                    ? 'bg-pink-500 text-white shadow-lg'
+                    : 'bg-pink-50 text-black border-2 border-pink-200 hover:bg-pink-100'
+                  }`}
+              >
+                👪 {t('Daily Check-in')}
+              </button>
             </div>
 
             {source === 'amivi' ? (
@@ -1024,6 +1071,30 @@ export default function Amico() {
                   placeholder={t('e.g. Set it in space, make the characters superheroes, write it like a detective mystery, use my favorite animal as the hero...')}
                   rows={3}
                   className="w-full p-4 bg-pink-50 border-2 border-pink-200 rounded-2xl text-black font-medium mb-4 focus:ring-4 focus:ring-pink-300 focus:border-pink-400 focus:outline-none resize-none"
+                />
+              </>
+            ) : source === 'quickstart' ? (
+              <>
+                {/* Zero-typing quick-start — a ready-made everyday
+                    topic (DEFAULT_QUICK_TOPIC) so anyone can
+                    generate a comic right away, no AMIVI material
+                    and no pasting required. Pairs naturally with
+                    the Parents quick-pick avatars above. */}
+                <div className="flex items-center gap-3 mb-6 bg-pink-50 p-4 rounded-xl border border-pink-100">
+                  <CheckCircle2 className="w-6 h-6 text-pink-500" />
+                  <div>
+                    <h3 className="font-bold text-black">{t('Ready-made topic')}</h3>
+                    <p className="text-base font-medium text-black">{t('No typing needed — just hit Generate below, or tweak it first.')}</p>
+                  </div>
+                </div>
+
+                <h2 className="text-2xl font-bold text-black mb-2">👪 {t('Daily Check-in')}</h2>
+                <p className="text-black font-bold mb-4">{t('A quick, everyday comic anyone can make — a parent picking up their child and asking about their day.')}</p>
+                <textarea
+                  value={quickTopic}
+                  onChange={(e) => setQuickTopic(e.target.value)}
+                  rows={4}
+                  className="w-full flex-1 min-h-[140px] p-5 bg-pink-50 border-2 border-pink-200 rounded-2xl text-black font-semibold resize-none focus:ring-4 focus:ring-pink-300 focus:border-pink-400 focus:outline-none mb-2 text-lg transition-all"
                 />
               </>
             ) : (
@@ -1098,7 +1169,7 @@ export default function Amico() {
                 size/legibility request this was built to. */}
             <div className="mb-6">
               <label className="text-base font-bold text-black block mb-1">{t('Character Avatar (optional)')}</label>
-              <p className="text-sm text-black mb-3">{t('Pick one teacher and one student. Click a picked avatar again to remove it.')}</p>
+              <p className="text-sm text-black mb-3">{t('Pick one teacher, one student, and optionally one parent. Click a picked avatar again to remove it.')}</p>
 
               {/* Quick-pick built-in avatars — no photo upload
                   needed, split into Teachers and Students so the
@@ -1214,6 +1285,40 @@ export default function Amico() {
                 >
                   <Plus className="w-10 h-10" />
                 </button>
+              </div>
+
+              <p className="text-sm font-extrabold uppercase tracking-wide text-black mb-2 mt-5">{t('Parents')}</p>
+              <div className="flex flex-wrap items-start gap-4">
+                {PRESET_PARENT_AVATARS.map((preset) => (
+                  <button
+                    key={preset.key}
+                    onClick={() => {
+                      setSelectedParentAvatar((current) =>
+                        current === preset.key ? null : preset.key
+                      );
+                    }}
+                    className={`shrink-0 w-64 flex flex-col items-center gap-2 rounded-2xl border-2 p-2 ${selectedParentAvatar === preset.key
+                        ? 'border-pink-500 bg-pink-50 ring-4 ring-pink-200'
+                        : 'border-transparent'
+                      }`}
+                  >
+                    <span
+                      className="relative w-full h-64 rounded-xl overflow-hidden flex items-center justify-center text-white font-bold"
+                      style={{ backgroundColor: preset.color }}
+                    >
+                      <span className="text-5xl leading-none">{preset.name.split(' ')[1]?.[0] || preset.name[0]}</span>
+                      <img
+                        src={`/vlq-avatar-${preset.key}.png`}
+                        alt={preset.name}
+                        loading="lazy"
+                        className="absolute inset-0 w-full h-full object-cover"
+                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                      />
+                    </span>
+                    {/* Name space, below the picture */}
+                    <span className="text-sm font-semibold text-black text-center leading-tight">{preset.name}</span>
+                  </button>
+                ))}
               </div>
 
               {showAvatarUpload && (

@@ -203,11 +203,38 @@ PRESET_AVATARS = {
             "each other"
         ),
     },
+    "mom": {
+        "name": "Mom",
+        "gender": "female",
+        "description": (
+            "a warm woman in her mid-40s with a big smile, long "
+            "wavy auburn hair with warm highlights falling past "
+            "her shoulders, warm light skin, pearl stud earrings, "
+            "a thin gold necklace with a single pearl pendant, "
+            "wearing a cream cardigan over a matching top"
+        ),
+    },
+    "dad": {
+        "name": "Dad",
+        "gender": "male",
+        "description": (
+            "a warm man in his late-40s with a big smile, short "
+            "wavy dark hair greying at the sides, black rectangular "
+            "glasses, a neatly trimmed salt-and-pepper beard and "
+            "mustache, warm light-tan skin, wearing a navy blue "
+            "collared button-up shirt with a chest pocket"
+        ),
+    },
 }
 
 # Which PRESET_AVATARS are teachers (the rest are students). The
 # AMICO screen lets the user pick one teacher AND one student.
 PRESET_TEACHER_KEYS = {"amara", "priya", "daniel", "arjun"}
+
+# Which PRESET_AVATARS make up the "Parents" quick-pick category —
+# an optional third role the user can add alongside the teacher
+# and/or student (see the parent_avatar merge in amico_generate).
+PRESET_PARENT_KEYS = {"mom", "dad"}
 
 # The individual students the "Study Team" preset stands for.
 STUDY_TEAM_KEYS = ("ananya", "rohan", "mitali")
@@ -374,6 +401,12 @@ class AmicoRequest(BaseModel):
     # When both are set the comic gets both: the teacher explains,
     # the student(s) react.
     teacher_avatar: str | None = None
+
+    # A quick-pick built-in PARENT avatar (one of
+    # PRESET_PARENT_KEYS), optionally chosen alongside the
+    # teacher/student above. Folds into the same fixed cast as the
+    # teacher does — see the parent_avatar merge in amico_generate.
+    parent_avatar: str | None = None
 
     # A quick-pick built-in story setting (see PRESET_BACKGROUNDS),
     # e.g. "garden", "lakeside", "jungle", "breakfast_table".
@@ -3051,6 +3084,96 @@ def build_amico_structure_hint(total_panels):
     )
 
 
+def build_amico_quickstart_structure_hint(total_panels):
+
+    # The "Daily Check-in" narrative arc: a parent opens by asking
+    # what the child learned, the child recalls and explains the
+    # concept piece by piece (pointing to simple visual aids as they
+    # go), the parent then asks a genuine real-life follow-up
+    # question, the child applies the concept to answer it, and the
+    # comic closes on a mostly-visual panel that shows the idea now
+    # visibly at work in their everyday life — making the learning
+    # visible, not just repeating the definition again.
+
+    if total_panels >= 5:
+
+        # Reserve panel 1 (ask), panel 2 (recall), and the last 3
+        # panels (follow-up question, answer, visible payoff);
+        # whatever's left goes to explaining the mechanism.
+        middle_count = max(0, total_panels - 5)
+
+        middle_block = (
+            f"Panels 3 to {2 + middle_count} ({middle_count} "
+            "panels): the child progressively and COMPLETELY "
+            "explains the concept's mechanism, ONE PIECE AT A TIME "
+            "— what it actually is, WHY or HOW it happens (the real "
+            "cause, not just what it looks like), and the key steps "
+            "in the correct order. EACH PANEL covers just one "
+            "piece. Have the child gesture at or point to a simple "
+            "visual aid (a drawing, a diagram, the real thing in "
+            "front of them) while explaining, so the explanation "
+            "feels grounded and visible, not just spoken. Define "
+            "any term the first time it's used.\n"
+            if middle_count > 0
+            else ""
+        )
+
+        return (
+            "Panel 1: A parent (or other family member) opens the "
+            "comic with a warm, genuinely curious question about "
+            "what the child learned recently — e.g. at school "
+            "yesterday. They do not know the answer themselves.\n"
+
+            "Panel 2: The child recalls the topic and gives one "
+            "simple, plain-language definition of it in their own "
+            "words — assume the reader has never heard of it "
+            "before.\n"
+
+            + middle_block
+
+            + f"Panel {total_panels - 2}: The parent asks a "
+            "genuine, practical follow-up question that invites "
+            "connecting the concept to something they can both "
+            "actually see or do nearby (not just repeating the "
+            "definition) — e.g. asking why something around them "
+            "is the way it is.\n"
+
+            + f"Panel {total_panels - 1}: The child answers by "
+            "applying the concept directly to that real-life "
+            "question, in their own simple words.\n"
+
+            + f"Panel {total_panels}: End on a mostly VISUAL panel "
+            "— at most one very short closing line, nothing new to "
+            "explain — that shows the concept now visibly at work "
+            "in their everyday life (the thing they were just "
+            "talking about, actually happening in the scene right "
+            "in front of them), so the picture itself makes the "
+            "learning visible, not just the words.\n\n"
+        )
+
+    # Too few panels for the full arc — compress sensibly rather
+    # than erroring.
+    return (
+        "Panel 1: A parent (or other family member) opens with a "
+        "warm, curious question about what the child learned; the "
+        "child begins recalling and explaining it in their own "
+        "words.\n"
+
+        + (
+            f"Panels 2 to {total_panels - 1}: the child continues "
+            "explaining the concept's key idea simply and "
+            "completely, pointing to a visual aid where it helps.\n"
+            if total_panels > 2
+            else ""
+        )
+
+        + f"Panel {total_panels}: The parent asks a real-life "
+        "follow-up question and the child answers by applying the "
+        "concept, ending on a visual that makes the learning "
+        "visible.\n\n"
+    )
+
+
 def generate_amico_comic(
     topic,
     language="en",
@@ -3060,6 +3183,7 @@ def generate_amico_comic(
     background_setting="",
     character_group=None,
     explainer_name="",
+    questioner_leads=False,
 ):
 
     if character_group and explainer_name:
@@ -3087,9 +3211,25 @@ def generate_amico_comic(
             "for them, and never add extra characters), and each "
             "one's appearance MUST match exactly in every panel:\n"
             f"{member_lines}\n"
-            f"\"{explainer_name}\" is the teacher and MUST be the "
-            "explainer character in every panel; the others are "
-            "the students who react, ask, and guess.\n\n"
+            f"\"{explainer_name}\" already knows this topic and MUST "
+            "be the explainer character in every panel, confidently "
+            "walking the others through it step by step; the others "
+            "react, ask curious follow-up questions, and guess — "
+            "whether they're a teacher, a parent, or a fellow "
+            "student, NONE of them already know the answer "
+            f"themselves, only \"{explainer_name}\" does.\n\n"
+        ) + (
+            "ORDER MATTERS in this cast: in EVERY panel, one of the "
+            "other characters must speak FIRST with a short, "
+            "genuinely curious question about this panel's small "
+            "idea (as if they truly don't know the answer yet — "
+            "e.g. \"What does a leaf need?\"), and only THEN does "
+            f"\"{explainer_name}\" answer it. Never have "
+            f"\"{explainer_name}\" state the fact first and the "
+            "others react afterward — the question always comes "
+            "before the answer, every single panel.\n\n"
+            if questioner_leads
+            else ""
         )
 
     elif character_group:
@@ -3187,8 +3327,10 @@ def generate_amico_comic(
         "- Create a very short, maximum 2-word title that captures the MAIN TOPIC of the comic (for example: 'Water Cycle' or 'Photosynthesis').\n\n"
         "The comic must follow this structure:\n"
 
-        + build_amico_structure_hint(
-            total_panels
+        + (
+            build_amico_quickstart_structure_hint(total_panels)
+            if questioner_leads
+            else build_amico_structure_hint(total_panels)
         )
 
         + "Keep the story connected across all panels.\n"
@@ -3218,22 +3360,45 @@ def generate_amico_comic(
 
         "Dialogue should read like a warm, natural GROUP "
         "conversation, not a strict back-and-forth between only "
-        "two people. Use one consistent 'explainer' character "
-        "(e.g. a grandparent, parent, or teacher) who introduces "
-        "each panel's idea in ONE short, simple line using easy "
-        "everyday words — start with the key term in CAPITAL "
-        "LETTERS followed by one short explanation, e.g. "
-        "\"EVAPORATION - the sun heats the water.\". Then have one "
-        "of the other recurring characters react in a short, "
-        "natural burst — a question, a guess, or a quick "
-        "interjection like \"Really?\", \"Something we can't "
-        "see!\", or \"True!\" — so the group feels like they are "
-        "genuinely listening and reacting together across the "
-        "whole comic. Every line must be prefixed with that "
-        "character's name, e.g. \"Grandpa: EVAPORATION - the sun "
-        "heats the water.\\nMia: Something we can't see!\".\n\n"
+        "two people. "
+        + (
+            "One character — the questioner — speaks FIRST in "
+            "every panel with a short, genuinely curious question "
+            "about this panel's small idea, as if they truly don't "
+            "know the answer yet (e.g. \"What does a leaf "
+            "need?\"). Then the 'explainer' character — whichever "
+            "character actually already knows this topic — "
+            "answers with ONE short, simple line using easy "
+            "everyday words, starting with the key term in CAPITAL "
+            "LETTERS followed by one short explanation, e.g. "
+            "\"PHOTOSYNTHESIS - plants use sunlight to make "
+            "sugar.\". The question always comes before the "
+            "answer — never the other way around. Every line must "
+            "be prefixed with that character's name, e.g. \"Mom: "
+            "What does a leaf need?\\nRohan: PHOTOSYNTHESIS - "
+            "plants use sunlight to make sugar.\".\n\n"
+            if questioner_leads
+            else
+            "Use one consistent 'explainer' character — "
+            "whichever character actually already knows this topic "
+            "(this can just as easily be a child who studied it as a "
+            "grandparent, parent, or teacher — never assume the adult "
+            "in the scene is the one who knows the answer) — who "
+            "introduces each panel's idea in ONE short, simple line using easy "
+            "everyday words — start with the key term in CAPITAL "
+            "LETTERS followed by one short explanation, e.g. "
+            "\"EVAPORATION - the sun heats the water.\". Then have one "
+            "of the other recurring characters react in a short, "
+            "natural burst — a question, a guess, or a quick "
+            "interjection like \"Really?\", \"Something we can't "
+            "see!\", or \"True!\" — so the group feels like they are "
+            "genuinely listening and reacting together across the "
+            "whole comic. Every line must be prefixed with that "
+            "character's name, e.g. \"Grandpa: EVAPORATION - the sun "
+            "heats the water.\\nMia: Something we can't see!\".\n\n"
+        )
 
-        "STRICT LIMIT: each panel's dialogue must contain EXACTLY "
+        + "STRICT LIMIT: each panel's dialogue must contain EXACTLY "
         "ONE line from the explainer character, plus at most two "
         "short reaction lines from OTHER characters (3 lines "
         "total, never more). The explainer NEVER speaks twice in "
@@ -3280,6 +3445,17 @@ def generate_amico_comic(
         "3) speech bubbles placed on it, not a collage or comic "
         "strip within the panel.\n"
 
+        "VISUAL FOCUS: whenever a panel is explaining or showing "
+        "something about the topic (a process, a diagram, an "
+        "object, a mechanism), make that subject matter — the "
+        "actual thing being taught — the dominant visual element "
+        "of the scene: large, clear, and easy to read at a glance. "
+        "Characters belong naturally around or beside it, pointing, "
+        "gesturing, or reacting to it, never standing in front of "
+        "it or crowding it out. The topic itself should catch the "
+        "eye first, not the characters, especially in a panel with "
+        "more than one or two characters in it.\n"
+
         + (
             # The user picked this cast on the AMICO screen, so the
             # usual "keep the cast to ~2" advice below must not
@@ -3290,13 +3466,20 @@ def generate_amico_comic(
             "EVERY panel's image_prompt, each named and described "
             "by appearance — even the ones with no dialogue line "
             "in that panel (they can be listening, nodding, or "
-            "pointing). Never drop, merge, or replace any of them.\n\n"
+            "pointing). They don't all need to be large or "
+            "centered — keep them secondary in size and placement "
+            "to this panel's subject matter (per VISUAL FOCUS "
+            "above), just present and identifiable. Never drop, "
+            "merge, or replace any of them.\n\n"
             if character_group
             else
             "IMPORTANT: Choose a small, consistent cast whose SIZE "
             "fits this specific topic — usually just 2 characters "
-            "(e.g. one parent explaining to one curious child, or two "
-            "friends figuring something out together) is enough. Only "
+            "is enough (e.g. two friends figuring something out "
+            "together, or — for a 'what did you learn today' style "
+            "topic — a child explaining what they studied while a "
+            "parent asks curious follow-up questions as if they "
+            "don't already know the answer). Only "
             "use 3-4 characters when the topic genuinely benefits from "
             "more voices reacting — do not add extra characters just "
             "to fill a quota, since a crowded panel is harder to draw "
@@ -3380,9 +3563,11 @@ def enforce_fixed_cast(comic, cast):
             )
 
             panel["image_prompt"] = (
-                f"{image_prompt.rstrip()}\n\nAlso clearly show, "
-                "together in this same scene with the others, "
-                f"watching and reacting: {extra}."
+                f"{image_prompt.rstrip()}\n\nAlso include, smaller "
+                "and off to the side so they don't crowd out this "
+                "panel's subject matter, together in this same "
+                f"scene with the others, watching and reacting: "
+                f"{extra}."
             ).strip()
 
     characters = comic.get("characters")
@@ -3415,6 +3600,7 @@ def review_amico_comic(
     language="en",
     total_panels=8,
     fixed_cast=None,
+    questioner_leads=False,
 ):
 
     if fixed_cast:
@@ -3433,7 +3619,22 @@ def review_amico_comic(
             "of them, and do not add other characters. Keep the "
             "dialogue limit by giving some of them a silent "
             "reaction (listening, nodding, pointing) instead of a "
-            "line.\n"
+            "line. When a panel is explaining or showing something "
+            "about the topic, check that the subject matter (a "
+            "diagram, object, or process) still reads as the "
+            "dominant visual, not crowded out by the cast — if a "
+            "panel has become mostly about the characters with the "
+            "topic's visual an afterthought, fix the image_prompt "
+            "to make characters smaller/secondary rather than "
+            "removing any of them.\n"
+        ) + (
+            "11b. ORDER MATTERS: in every panel, the non-explainer "
+            "character's short curious question MUST come FIRST, "
+            "and the explainer's answer comes SECOND. If any panel "
+            "has the explainer's line first and the question "
+            "after, swap their order so the question always leads.\n"
+            if questioner_leads
+            else ""
         )
 
     else:
@@ -7393,6 +7594,12 @@ def amico_generate(
         character_name = ""
         character_group = None
 
+        # Tracks what role character_reference/character_name (when
+        # set outside character_group) actually represents, so the
+        # parent-merge block below knows who should explain and who
+        # should be asking the questions — see its use there.
+        other_role = None
+
         if request.preset_avatar == "study_team":
 
             # A group avatar — "Study Team" is Ananya, Rohan and
@@ -7418,6 +7625,7 @@ def amico_generate(
 
             character_reference = preset["description"]
             character_name = preset["name"]
+            other_role = "student"
 
         elif request.avatar_id:
 
@@ -7437,6 +7645,8 @@ def amico_generate(
             if avatar.name and avatar.name != "My Avatar":
 
                 character_name = avatar.name
+
+            other_role = "student"
 
         # -----------------------------------------------------
         # A teacher picked alongside the student: merge both into
@@ -7484,6 +7694,102 @@ def amico_generate(
 
                 character_reference = teacher["description"]
                 character_name = teacher["name"]
+                other_role = "teacher"
+
+        # -----------------------------------------------------
+        # A parent picked alongside everyone else. Unlike the
+        # teacher above, the parent is NOT the explainer by
+        # default — the whole point of "what did you learn
+        # today?" is that the CHILD explains what they learned
+        # while the parent asks curious follow-up questions. So
+        # when the other character present is a student, the
+        # student keeps (or becomes) the explainer; the parent
+        # only becomes the explainer when it's the single main
+        # character with nobody else picked at all. A teacher
+        # already picked (with or without a separate student)
+        # keeps explaining, same as without a parent — the parent
+        # is just an extra character in that cast.
+        # -----------------------------------------------------
+
+        parent_key = request.parent_avatar or ""
+
+        # Set only for the "Parent + student" merge below: that's
+        # the quiz-like "what did you learn today?" case, where the
+        # parent's curious question must come BEFORE the student's
+        # answer in every panel's dialogue, not after it.
+        questioner_leads = False
+
+        if parent_key == "parents":
+
+            # The "Parents" quick-pick avatar shows Mom and Dad
+            # together, happily — like "Study Team" for teachers/
+            # students, this expands into BOTH named members instead
+            # of a single character, so either one can speak a given
+            # line while both still appear together in every panel.
+            parent_members = [
+                PRESET_AVATARS[key]
+                for key in ("mom", "dad")
+                if key in PRESET_AVATARS
+            ]
+
+        elif parent_key in PRESET_PARENT_KEYS and parent_key in PRESET_AVATARS:
+
+            parent_members = [PRESET_AVATARS[parent_key]]
+
+        else:
+
+            parent_members = []
+
+        if parent_members:
+
+            if character_group:
+
+                # Already a teacher(+student) cast, or the Study
+                # Team — leave explainer_name exactly as it was
+                # (the teacher, or unset for an ensemble with no
+                # teacher); the parent(s) just join the cast.
+                character_group = parent_members + character_group
+
+            elif character_reference or character_name:
+
+                if other_role == "teacher":
+
+                    # Parent + teacher, no separate student: the
+                    # teacher keeps explaining (e.g. a parent-teacher
+                    # chat), the parent is the one listening/asking.
+                    explainer_name = character_name
+
+                else:
+
+                    # Parent + student (the common "Daily Check-in"
+                    # case): the student explains what they
+                    # learned; the parent asks the questions.
+                    explainer_name = character_name or "Student"
+                    questioner_leads = True
+
+                character_group = parent_members + [
+                    {
+                        "name": character_name or "Student",
+                        "description": (
+                            character_reference
+                            or "a cheerful young student"
+                        ),
+                    },
+                ]
+                character_reference = ""
+                character_name = ""
+
+            elif len(parent_members) == 1:
+
+                character_reference = parent_members[0]["description"]
+                character_name = parent_members[0]["name"]
+
+            else:
+
+                # The "Parents" combo with nobody else picked at
+                # all — Mom and Dad are the whole cast, as an
+                # ensemble (no single explainer forced).
+                character_group = parent_members
 
         # A built-in story setting (Garden / Lakeside / Jungle /
         # Breakfast table) — unrecognized or missing values are
@@ -7509,6 +7815,7 @@ def amico_generate(
             background_setting,
             character_group,
             explainer_name,
+            questioner_leads,
         )
 
         # -----------------------------------------------------
@@ -7520,6 +7827,7 @@ def amico_generate(
             request.language,
             total_panels,
             character_group,
+            questioner_leads,
         )
 
         # Safety net: even with the prompts above, a model can still
