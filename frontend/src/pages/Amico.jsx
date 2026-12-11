@@ -469,11 +469,13 @@ export default function Amico() {
     setHomeworkSubmitError(null);
   };
 
-  // "Create your own comic" homework — hand in the comic just
-  // generated (already saved as this student's own project) against
-  // the assignment this page was opened from.
+  // Hand this comic in against the assignment this page was opened
+  // from. Two cases: "Create your own comic" homework (submitMode) —
+  // the comic just generated, already saved as this student's own
+  // project; or a teacher-provided comic (markReadMode) — nothing of
+  // the student's own to generate, this just marks it read.
   const handleSubmitHomework = async () => {
-    if (!classroomView?.submitMode || !result?.project_id) return;
+    if (!(classroomView?.submitMode || classroomView?.markReadMode) || !result?.project_id) return;
 
     setHomeworkSubmitting(true);
     setHomeworkSubmitError(null);
@@ -1446,9 +1448,9 @@ export default function Amico() {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-4">
-              {classroomView?.submitMode && homeworkSubmitted && (
+              {(classroomView?.submitMode || classroomView?.markReadMode) && homeworkSubmitted && (
                 <span className="inline-flex items-center gap-2 bg-emerald-500/20 text-emerald-100 font-bold rounded-xl px-4 py-2.5">
-                  <CheckCircle2 className="w-5 h-5" /> {t('Submitted!')}
+                  <CheckCircle2 className="w-5 h-5" /> {classroomView?.markReadMode ? t('Marked as read!') : t('Submitted!')}
                 </span>
               )}
               <PresentLiveButton
@@ -1456,7 +1458,9 @@ export default function Amico() {
                 projectId={result?.project_id}
                 className="inline-flex items-center gap-2 bg-white text-red-600 hover:bg-red-50 font-bold rounded-xl px-4 py-2.5 shadow-sm disabled:opacity-50"
               />
-              {!(classroomView?.submitMode && homeworkSubmitted) && (
+              {/* This is the teacher's own comic when markReadMode is set
+                  — a student viewing it can't regenerate it as "theirs". */}
+              {!classroomView?.markReadMode && !(classroomView?.submitMode && homeworkSubmitted) && (
                 <button onClick={resetAmico} className="text-base font-bold text-pink-100 hover:text-white underline">
                   {t('Create Another Comic')}
                 </button>
@@ -1557,8 +1561,10 @@ export default function Amico() {
 
           {/* Manage individual panels — the composed page above already
               shows the full comic; this strip is just for editing
-              dialogue, regenerating art, or adding/removing a panel. */}
-          {result.panels?.length > 0 && (
+              dialogue, regenerating art, or adding/removing a panel.
+              Hidden for a teacher's own comic (markReadMode): it isn't
+              the student's to edit, only theirs to read. */}
+          {!classroomView?.markReadMode && result.panels?.length > 0 && (
             <div className="bg-white rounded-2xl border border-pink-100 shadow-sm p-6">
               <h3 className="text-xl font-bold text-black mb-4">🧩 {t('Manage Panels')}</h3>
               <div className="flex items-start gap-3 overflow-x-auto pb-2">
@@ -1625,23 +1631,35 @@ export default function Amico() {
               last, after the student has had a chance to look over
               (and tweak) every panel above. Submitting is separate
               from Save to Library: this is what actually hands the
-              comic in to the teacher. */}
-          {classroomView?.submitMode && (
+              comic in to the teacher.
+
+              The same block also covers a teacher-provided comic
+              (markReadMode): there's nothing of the student's own to
+              hand in, so this just marks it read so the teacher can
+              see it's been done. */}
+          {(classroomView?.submitMode || classroomView?.markReadMode) && (
             <div className="bg-white rounded-2xl border-2 border-pink-200 shadow-sm p-6 text-center space-y-3">
               {homeworkSubmitted ? (
                 <p className="inline-flex items-center gap-2 text-emerald-700 font-bold text-lg">
-                  <CheckCircle2 className="w-6 h-6" /> {t('Submitted — your teacher can see it now.')}
+                  <CheckCircle2 className="w-6 h-6" />
+                  {classroomView?.markReadMode
+                    ? t('Marked as read — your teacher can see it now.')
+                    : t('Submitted — your teacher can see it now.')}
                 </p>
               ) : (
                 <>
-                  <p className="text-black font-bold">{t('Happy with your comic? Hand it in as your homework.')}</p>
+                  <p className="text-black font-bold">
+                    {classroomView?.markReadMode
+                      ? t('Finished reading this comic? Mark it as done.')
+                      : t('Happy with your comic? Hand it in as your homework.')}
+                  </p>
                   <button
                     onClick={handleSubmitHomework}
                     disabled={homeworkSubmitting}
                     className="inline-flex items-center gap-2 bg-pink-600 hover:bg-pink-700 disabled:opacity-50 text-white font-bold rounded-xl px-6 py-3 text-lg mx-auto"
                   >
                     {homeworkSubmitting ? <Loader2 className="w-5 h-5 animate-spin" /> : <CheckCircle2 className="w-5 h-5" />}
-                    {t("I'm ready to submit")}
+                    {classroomView?.markReadMode ? t("I'm done reading") : t("I'm ready to submit")}
                   </button>
                   {homeworkSubmitError && (
                     <p className="text-sm font-bold text-red-600">{homeworkSubmitError}</p>

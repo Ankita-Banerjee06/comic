@@ -13456,10 +13456,19 @@ def submit_assignment(class_code: str, assignment_id: int, payload: SubmissionCr
 @app.post("/api/classrooms/{class_code}/assignments/{assignment_id}/submit-comic")
 def submit_assignment_comic(class_code: str, assignment_id: int, payload: ComicSubmissionCreateRequest):
     """
-    A student's own AMICO comic, generated the normal way (so it's
-    already a Project they own), handed in against a "Create your
-    own comic" homework (Assignment.amico_mode == "student"). Kept
-    append-only like quiz attempts, via the same AssignmentSubmission
+    Marks this homework's AMICO comic as handed in for this student.
+    Two different cases land here:
+
+    - "Create your own comic" homework (Assignment.amico_mode ==
+      "student"): the student's own AMICO comic, generated the normal
+      way (so it's already a Project they own), handed in against the
+      assignment.
+    - A teacher-provided comic (Assignment.amico_project_id set,
+      amico_mode left unset): the comic is the teacher's, read-only for
+      the student, so there's nothing of their own to hand in — this
+      just records that they've read it.
+
+    Kept append-only like quiz attempts, via the same AssignmentSubmission
     table — just with comic_project_id set instead of a score.
     """
 
@@ -13482,33 +13491,44 @@ def submit_assignment_comic(class_code: str, assignment_id: int, payload: ComicS
         if not assignment:
             raise HTTPException(status_code=404, detail="Assignment not found.")
 
-        if assignment.amico_mode != "student":
-            raise HTTPException(
-                status_code=400,
-                detail="This homework doesn't take a student-made comic.",
+        if assignment.amico_mode == "student":
+
+            project = (
+                db.query(Project)
+                .filter(Project.id == payload.project_id)
+                .first()
             )
 
-        project = (
-            db.query(Project)
-            .filter(Project.id == payload.project_id)
-            .first()
-        )
+            if not project or project.project_type != "amico":
+                raise HTTPException(
+                    status_code=400,
+                    detail="project_id must point at an existing AMICO comic.",
+                )
 
-        if not project or project.project_type != "amico":
+            # The submitted comic must be this same student's own — not
+            # the teacher's, not another classmate's.
+            if project.user_id is not None and project.user_id != member.user_id:
+                raise HTTPException(status_code=404, detail="Project not found.")
+
+            comic_project_id = project.id
+
+        elif assignment.amico_project_id and payload.project_id == assignment.amico_project_id:
+
+            # A teacher-made comic attached to this homework — there's
+            # nothing of the student's own to hand in, so this just
+            # marks the teacher's comic read for this student.
+            comic_project_id = assignment.amico_project_id
+
+        else:
             raise HTTPException(
                 status_code=400,
-                detail="project_id must point at an existing AMICO comic.",
+                detail="This homework doesn't take a comic submission for that project.",
             )
-
-        # The submitted comic must be this same student's own — not
-        # the teacher's, not another classmate's.
-        if project.user_id is not None and project.user_id != member.user_id:
-            raise HTTPException(status_code=404, detail="Project not found.")
 
         submission = AssignmentSubmission(
             assignment_id=assignment.id,
             member_id=member.id,
-            comic_project_id=project.id,
+            comic_project_id=comic_project_id,
             status="completed",
         )
 

@@ -1588,6 +1588,42 @@ function CreateAssignmentPanel({ session, classroom, onUpdate }) {
           )}
         </div>
         <div>
+          {/* Who makes the comic? This used to be an 11px checkbox tucked
+              below the generate button, easy for a teacher to miss — it's
+              the first thing in this column now, styled like the real
+              decision it is, with the current choice spelled out so there's
+              no doubt which mode is active. */}
+          <div
+            className={`rounded-xl border-2 p-2.5 mb-2.5 transition-colors ${
+              amicoStudentMode ? 'border-pink-400 bg-pink-50' : 'border-dashed border-pink-200 bg-pink-50/40'
+            }`}
+          >
+            <label className="flex items-start gap-2 text-left cursor-pointer">
+              <input
+                type="checkbox"
+                checked={amicoStudentMode}
+                onChange={(e) => {
+                  setAmicoStudentMode(e.target.checked);
+                  if (e.target.checked) {
+                    setGenerated((g) => ({ ...g, amico: null }));
+                    setGenErrors((err) => ({ ...err, amico: null }));
+                  }
+                }}
+                className="mt-0.5 w-4 h-4 shrink-0 accent-pink-600"
+              />
+              <span>
+                <span className="block text-xs font-bold text-pink-700">
+                  {t('Let each student create & submit their own comic')}
+                </span>
+                <span className="block text-[11px] font-medium text-pink-600/80 mt-0.5">
+                  {amicoStudentMode
+                    ? t('On — every student gets a "Create & submit my comic" button instead of a premade comic to read.')
+                    : t("Off — you'll generate one comic below and students will read it, not make their own.")}
+                </span>
+              </span>
+            </label>
+          </div>
+
           {!amicoStudentMode && (
             <>
               <GenerateChip
@@ -1618,21 +1654,6 @@ function CreateAssignmentPanel({ session, classroom, onUpdate }) {
               )}
             </>
           )}
-          <label className="mt-1.5 flex items-start gap-1.5 text-[11px] font-bold text-black text-left cursor-pointer">
-            <input
-              type="checkbox"
-              checked={amicoStudentMode}
-              onChange={(e) => {
-                setAmicoStudentMode(e.target.checked);
-                if (e.target.checked) {
-                  setGenerated((g) => ({ ...g, amico: null }));
-                  setGenErrors((err) => ({ ...err, amico: null }));
-                }
-              }}
-              className="mt-0.5 accent-pink-600"
-            />
-            {t('Or let each student create their own comic instead')}
-          </label>
         </div>
       </div>
       <p className="text-xs text-black -mt-1">
@@ -2198,7 +2219,21 @@ function AssignmentRow({ assignment, role, onViewResults, onPlay, onCreateComic,
           )}
           {assignment.amico_project_id && (
             <button
-              onClick={() => navigate(`/amico/${assignment.amico_project_id}`, { state: { classroomView: { ...classroomView, kind: 'amico' } } })}
+              onClick={() =>
+                navigate(`/amico/${assignment.amico_project_id}`, {
+                  state: {
+                    classroomView: {
+                      ...classroomView,
+                      kind: 'amico',
+                      // This comic is the teacher's own — read-only for
+                      // the student, so there's nothing of theirs to
+                      // generate. Let them mark it as read instead of
+                      // the normal "submit my comic" action.
+                      markReadMode: role === 'student' && !studentCreatesComic,
+                    },
+                  },
+                })
+              }
               className="inline-flex items-center gap-1 text-pink-500 hover:text-pink-600"
             >
               <BookOpen className="w-3.5 h-3.5" /> {t('Comic')}

@@ -1061,9 +1061,11 @@ export async function getAssignmentSubmissionComic(classCode, assignmentId, memb
   return response.json();
 }
 
-// Hands in a student's own AMICO comic (already generated and saved
-// as their own Project, via the normal Amico.jsx flow) against a
-// "Create your own comic" homework.
+// Hands in a comic against this homework. Either a student's own AMICO
+// comic (already generated and saved as their own Project, via the
+// normal Amico.jsx flow) against a "Create your own comic" homework,
+// or — when projectId is the teacher's own attached comic instead —
+// just marks that teacher-provided, read-only comic as read.
 export async function submitAssignmentComic(classCode, assignmentId, { memberToken, projectId }) {
   const response = await fetch(`${API_URL}/api/classrooms/${encodeURIComponent(classCode)}/assignments/${assignmentId}/submit-comic`, {
     method: 'POST',
