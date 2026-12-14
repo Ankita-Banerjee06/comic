@@ -1,6 +1,22 @@
-export const API_URL =
-  import.meta.env.VITE_API_URL ||
-  'http://127.0.0.1:8000';
+const configuredApiUrl = import.meta.env.VITE_API_URL;
+
+// Vite inlines env vars at BUILD time. A missing VITE_API_URL in a
+// production build used to fall through to this localhost default
+// silently — every visitor's browser would then try to call their
+// own machine, fail with no useful error, and the real cause (a
+// forgotten/misconfigured build variable) was invisible. Failing
+// loudly here means it shows up immediately (the ErrorBoundary's
+// recovery screen, plus this message in the console) instead of a
+// vague "every API call fails" bug report days later.
+if (!configuredApiUrl && import.meta.env.PROD) {
+  throw new Error(
+    'VITE_API_URL is not set for this production build. Set it in ' +
+      "your hosting provider's environment variables (e.g. Vercel's " +
+      'project settings) and rebuild.'
+  );
+}
+
+export const API_URL = configuredApiUrl || 'http://127.0.0.1:8000';
 
 
 // ============================================================

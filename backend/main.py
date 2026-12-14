@@ -273,15 +273,37 @@ app = FastAPI(
 # CORS
 # ============================================================
 
+# The dev-server origins plus whatever production frontend this was
+# originally deployed to. If the live frontend ever moves (a new
+# Vercel domain, a custom domain, a different host entirely) and
+# this hardcoded list isn't updated, every request from production
+# gets silently rejected by the BROWSER's CORS check — it never even
+# reaches this server's logs as an error, so it's easy to miss.
+# ALLOWED_ORIGINS lets the real domain be added via an environment
+# variable (comma-separated) without touching code or redeploying
+# from a new commit — set it in Render's dashboard if the frontend's
+# origin isn't (or stops being) one of the defaults below.
+_DEFAULT_ORIGINS = [
+    "http://localhost:5173",
+    "http://localhost:5174",
+    "http://127.0.0.1:5173",
+    "http://127.0.0.1:5174",
+    "https://comic-1-zbq8.onrender.com",
+]
+
+_env_origins = [
+    origin.strip()
+    for origin in os.getenv("ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
+ALLOWED_ORIGINS = _DEFAULT_ORIGINS + [
+    origin for origin in _env_origins if origin not in _DEFAULT_ORIGINS
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://localhost:5174",
-        "http://127.0.0.1:5173",
-        "http://127.0.0.1:5174",
-        "https://comic-1-zbq8.onrender.com",
-    ],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -8507,6 +8529,13 @@ def amico_recompose(
 # AMICO PHOTO STORY GENERATE
 # ============================================================
 
+# Same 25MB ceiling as /api/amivi/extract and the classroom media
+# upload endpoint. Without a cap here, file.file.read() would pull
+# an arbitrarily large upload entirely into memory in one request —
+# the per-hour generation rate limit only controls how often this
+# endpoint can be called, not how large any one call's upload is.
+MAX_PHOTO_UPLOAD_BYTES = 25 * 1024 * 1024
+
 @app.post("/api/amico/photostory/generate", dependencies=[Depends(limit_heavy_generation)])
 def amico_photostory_generate(
     file: UploadFile = File(...),
@@ -8528,7 +8557,13 @@ def amico_photostory_generate(
         # Look at the uploaded photo and pick the topic
         # -----------------------------------------------------
 
-        photo_bytes = file.file.read()
+        photo_bytes = file.file.read(MAX_PHOTO_UPLOAD_BYTES + 1)
+
+        if len(photo_bytes) > MAX_PHOTO_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=400,
+                detail="Photos must be 25MB or smaller.",
+            )
 
         moderate_image_bytes(
             photo_bytes,
@@ -8875,7 +8910,13 @@ def avatar_generate(
 
         require_services()
 
-        photo_bytes = file.file.read()
+        photo_bytes = file.file.read(MAX_PHOTO_UPLOAD_BYTES + 1)
+
+        if len(photo_bytes) > MAX_PHOTO_UPLOAD_BYTES:
+            raise HTTPException(
+                status_code=400,
+                detail="Photos must be 25MB or smaller.",
+            )
 
         moderate_image_bytes(
             photo_bytes,
@@ -9763,7 +9804,13 @@ def quiz_generate(
 
         if file is not None:
 
-            file_bytes = file.file.read()
+            file_bytes = file.file.read(MAX_PHOTO_UPLOAD_BYTES + 1)
+
+            if len(file_bytes) > MAX_PHOTO_UPLOAD_BYTES:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Files must be 25MB or smaller.",
+                )
 
             if file_bytes:
 
