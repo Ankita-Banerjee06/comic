@@ -34,6 +34,10 @@ import {
   List,
   Compass,
   FolderOpen,
+  Copy,
+  Check,
+  Quote,
+  AlertTriangle,
 } from 'lucide-react';
 
 import { useLanguage } from '../contexts/LanguageContext';
@@ -83,6 +87,55 @@ function MicrobitPager({ page, totalPages, onChange }) {
       >
         Next →
       </button>
+    </div>
+  );
+}
+
+// Three copy actions shown below every generated Microbit card (both
+// Box 1 and Box 2): the image alone, the image with its slogan baked
+// in, and the image with its full explanation baked in. `state` is
+// this card's current status for each variant — 'loading' | 'success'
+// | 'error' | undefined — keyed by variant, so each button's own icon
+// and label reflect only that button's own last action.
+function CardCopyActions({ onCopy, state = {}, t }) {
+  const BUTTONS = [
+    { variant: 'image', icon: Copy, label: t('Copy Image') },
+    { variant: 'slogan', icon: Quote, label: t('Copy Image + Slogan') },
+    { variant: 'explanation', icon: FileText, label: t('Copy Image + Explanation') },
+  ];
+
+  return (
+    <div
+      className="w-full mt-2 pt-2 border-t grid grid-cols-3 gap-1.5"
+      style={{ borderColor: 'rgba(0,0,0,0.08)' }}
+      // Clicks here shouldn't also trigger the card's own
+      // open-the-slogan-lightbox handler on the panel around it.
+      onClick={(e) => e.stopPropagation()}
+    >
+      {BUTTONS.map(({ variant, icon: Icon, label }) => {
+        const status = state[variant];
+        const StatusIcon = status === 'success' ? Check : status === 'error' ? AlertTriangle : status === 'loading' ? Loader2 : Icon;
+        const text = status === 'success' ? t('Copied!') : status === 'error' ? t('Copy failed') : label;
+        return (
+          <button
+            key={variant}
+            type="button"
+            title={label}
+            disabled={status === 'loading'}
+            onClick={() => onCopy(variant)}
+            className={`flex flex-col items-center justify-center gap-1 px-1.5 py-2 rounded-xl border text-[11px] sm:text-xs font-bold leading-tight text-center transition-colors disabled:cursor-wait ${
+              status === 'success'
+                ? 'bg-green-50 border-green-300 text-green-700'
+                : status === 'error'
+                ? 'bg-red-50 border-red-300 text-red-700'
+                : 'bg-white border-slate-200 text-black hover:border-indigo-300 hover:bg-indigo-50'
+            }`}
+          >
+            <StatusIcon className={`w-4 h-4 shrink-0 ${status === 'loading' ? 'animate-spin' : ''}`} />
+            <span>{text}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -156,6 +209,13 @@ export default function Amivi() {
 
   // Per-slot regenerate tracking, e.g. "42:1" or "42:2"
   const [regeneratingKey, setRegeneratingKey] = useState(null);
+
+  // Per-card, per-variant status for the three "Copy ..." buttons below
+  // each Microbit card — { [chunk_id]: { image|slogan|explanation:
+  // 'loading'|'success'|'error' } }. Box 1 and Box 2 render the same
+  // chunk_id for the same Microbit, so this is shared across both
+  // boxes on purpose: copying from either box shows the same feedback.
+  const [cardCopyState, setCardCopyState] = useState({});
 
   // { [chunk_id]: 'a' | 'b' } — which option the learner picked
   // for each chunk's inline "check yourself" question.
@@ -437,6 +497,168 @@ export default function Amivi() {
       console.error('Download failed:', error);
       // Fallback to opening in new tab
       window.open(url, '_blank');
+    }
+  };
+
+  // ============================================================
+  // COPY IMAGE (3 variants) — image alone, image + slogan, or
+  // image + explanation, all copied as a single flattened picture
+  // onto the system clipboard. Reuses the same chunk.image_url /
+  // chunk.slogan / chunk.description already generated for Box 1 /
+  // Box 2 — nothing new is generated server-side for this.
+  // ============================================================
+
+  // Fetching the image first (same approach handleDownload already
+  // uses above) and decoding the blob locally, rather than loading it
+  // into an <img> and drawing that onto a canvas, means the canvas is
+  // never "tainted" by a cross-origin source — it never touches the
+  // image as a cross-origin <img>, only as bytes this page already
+  // fetched itself.
+  //
+  // { cache: 'no-store' } matters here more than it looks: by the time
+  // someone clicks a Copy button, the card's own <img> has almost
+  // always already loaded this exact URL, so the browser's HTTP cache
+  // holds it with an ETag. A plain fetch() of the same URL then goes
+  // out as a conditional request (If-None-Match), and the backend's
+  // /api/media/{id} route answers *that* with a bare 304 that — unlike
+  // its normal 200 response — carries no CORS headers, so the browser
+  // blocks it ("No 'Access-Control-Allow-Origin' header is present").
+  // Forcing a fresh, non-conditional request sidesteps the 304 path
+  // entirely and always gets the properly-CORS'd 200 response.
+  const loadImageBitmap = async (url) => {
+    const response = await fetch(url, { cache: 'no-store' });
+    if (!response.ok) throw new Error('Network response was not ok');
+    const blob = await response.blob();
+    return createImageBitmap(blob);
+  };
+
+  const wrapCanvasText = (ctx, text, maxWidth) => {
+    const words = String(text).split(/\s+/).filter(Boolean);
+    const lines = [];
+    let line = '';
+    words.forEach((word) => {
+      const next = line ? `${line} ${word}` : word;
+      if (line && ctx.measureText(next).width > maxWidth) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = next;
+      }
+    });
+    if (line) lines.push(line);
+    return lines;
+  };
+
+  // Builds the flattened PNG blob for one card. variant 'image' is the
+  // photo alone, at its original pixel dimensions, re-encoded as PNG
+  // (lossless, so no extra quality is lost beyond the source file's
+  // own); 'slogan' and 'explanation' add a text panel underneath, sized
+  // to the image's own width so text always matches the resolution of
+  // the photo it's attached to.
+  const composeMicrobitImageBlob = async (imageUrl, variant, { keyPoint, slogan, description, accentColor }) => {
+    const bitmap = await loadImageBitmap(imageUrl);
+
+    if (variant === 'image') {
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      canvas.getContext('2d').drawImage(bitmap, 0, 0);
+      return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    }
+
+    const width = bitmap.width;
+    const pad = Math.max(16, Math.round(width * 0.04));
+    const maxTextWidth = width - pad * 2;
+    const measure = document.createElement('canvas').getContext('2d');
+
+    const sloganSize = Math.max(20, Math.round(width * 0.042));
+    const bodySize = Math.max(15, Math.round(width * 0.024));
+    const lineGap = Math.round(bodySize * 0.55);
+
+    // Each entry: { text, size, weight, italic }
+    const panelLines = [];
+    if (variant === 'slogan') {
+      panelLines.push({ text: (slogan || keyPoint || '').toUpperCase(), size: sloganSize, weight: 800 });
+    } else {
+      if (keyPoint) panelLines.push({ text: keyPoint, size: sloganSize, weight: 800 });
+      if (slogan) panelLines.push({ text: slogan.toUpperCase(), size: Math.round(sloganSize * 0.62), weight: 700 });
+      measure.font = `500 ${bodySize}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+      const explanationText = description || 'Explanation not available for this Microbit.';
+      wrapCanvasText(measure, explanationText, maxTextWidth).forEach((text) => {
+        panelLines.push({ text, size: bodySize, weight: 500, italic: !description });
+      });
+    }
+
+    const accentBarHeight = Math.max(4, Math.round(width * 0.006));
+    let panelHeight = pad * 2 + accentBarHeight;
+    panelLines.forEach((l, i) => { panelHeight += l.size + (i > 0 ? lineGap : 0); });
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = bitmap.height + panelHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0);
+    ctx.fillStyle = accentColor || '#1d4ed8';
+    ctx.fillRect(0, bitmap.height, canvas.width, accentBarHeight);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    let y = bitmap.height + accentBarHeight + pad;
+    panelLines.forEach((l) => {
+      ctx.fillStyle = '#0f172a';
+      ctx.font = `${l.italic ? 'italic ' : ''}${l.weight} ${l.size}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+      ctx.fillText(l.text, canvas.width / 2, y, maxTextWidth);
+      y += l.size + lineGap;
+    });
+
+    return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  };
+
+  const setCardCopyStatus = (chunkId, variant, status) => {
+    setCardCopyState((prev) => ({
+      ...prev,
+      [chunkId]: { ...prev[chunkId], [variant]: status },
+    }));
+    // Clear back to the idle icon/label a couple seconds after any
+    // success or error, same timing convention as the "Copied" class
+    // code buttons elsewhere in the app.
+    if (status === 'success' || status === 'error') {
+      window.setTimeout(() => {
+        setCardCopyState((prev) => {
+          if (prev[chunkId]?.[variant] !== status) return prev; // a newer click already overwrote this
+          const nextForChunk = { ...prev[chunkId] };
+          delete nextForChunk[variant];
+          return { ...prev, [chunkId]: nextForChunk };
+        });
+      }, 2000);
+    }
+  };
+
+  const handleCopyCard = async (chunk, variant) => {
+    const chunkId = chunk.chunk_id;
+    setCardCopyStatus(chunkId, variant, 'loading');
+    try {
+      if (!navigator.clipboard || typeof window.ClipboardItem === 'undefined') {
+        throw new Error('clipboard-unsupported');
+      }
+      const blob = await composeMicrobitImageBlob(getMediaUrl(chunk.image_url), variant, {
+        keyPoint: chunk.key_point || chunk.text,
+        slogan: chunk.slogan,
+        description: chunk.description,
+        accentColor: CARD_COLOR_PALETTE[cardColor]?.badge,
+      });
+      if (!blob) throw new Error('could not render image');
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      setCardCopyStatus(chunkId, variant, 'success');
+    } catch (err) {
+      // Most common real-world cause here is the browser or OS denying
+      // clipboard-write permission, or an older browser lacking
+      // ClipboardItem entirely — either way there's nothing more this
+      // page can do about it, so just surface the failure.
+      console.error('AMIVI copy-to-clipboard failed:', err);
+      setCardCopyStatus(chunkId, variant, 'error');
     }
   };
 
@@ -1382,6 +1604,11 @@ export default function Amivi() {
                             {chunk.slogan}
                           </p>
                         )}
+                        <CardCopyActions
+                          state={cardCopyState[chunk.chunk_id]}
+                          onCopy={(variant) => handleCopyCard(chunk, variant)}
+                          t={t}
+                        />
                       </div>
                     </div>
                     );
@@ -1559,6 +1786,12 @@ export default function Amivi() {
                       </p>
                     )}
                   </div>
+
+                  <CardCopyActions
+                    state={cardCopyState[chunk.chunk_id]}
+                    onCopy={(variant) => handleCopyCard(chunk, variant)}
+                    t={t}
+                  />
                 </div>
               </div>
               );
