@@ -54,6 +54,7 @@ import {
 import { useLanguage } from '../contexts/LanguageContext';
 import PresentLiveButton from '../components/live/PresentLiveButton';
 import LibraryCategoryPicker from '../components/ui/LibraryCategoryPicker';
+import RecentProjectsDropdown from '../components/ui/RecentProjectsDropdown';
 
 // Quick-pick avatars so a Comic Story can start right away without
 // needing an uploaded photo first. Keys must match backend
@@ -899,6 +900,18 @@ export default function Amico() {
           <p className="text-black font-medium max-w-xl text-lg">AMIVI converts complex information into clear visual learning. AMICO then converts that learning into creative engagement. Together they create a continuous learning journey.</p>
         </div>
       </div>
+
+      {/* ======================================================
+          RECENT AMICO CREATIONS — quick access to anything already
+          generated, without a trip through the Library.
+      ======================================================= */}
+
+      <RecentProjectsDropdown
+        projectType="amico"
+        basePath="/amico"
+        label={t('Your Recent AMICO Creations')}
+        emptyLabel={t("You haven't created any AMICO comics yet.")}
+      />
 
       {/* ======================================================
           LAUNCHER — "What would you like to create?" Shown until

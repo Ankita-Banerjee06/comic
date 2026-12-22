@@ -24,6 +24,8 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { getLibrary, getLibraryProject, deleteLibraryProject, generateQuiz, recomposeAmico, mediaUrl } from '../services/api';
+import { useLanguage } from '../contexts/LanguageContext';
+import RecentProjectsDropdown from '../components/ui/RecentProjectsDropdown';
 
 // Quizzes don't carry a generated cover image the way AMIVI/AMICO
 // projects do, so the card (and the Preview popup) used to fall back
@@ -312,6 +314,7 @@ const SORTS = [
 export default function Library() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { t } = useLanguage();
 
   const [items, setItems] = useState([]);
   const [status, setStatus] = useState('loading'); // loading | ready | error
@@ -570,6 +573,27 @@ export default function Library() {
             <span className="text-black">{activeSubject}</span>
           </>
         )}
+      </div>
+
+      {/* ======================================================
+          RECENT PROJECTS — the same quick-access dropdowns shown
+          on the AMIVI / AMICO generation pages, surfaced here too
+          so a title + date lookup never requires scrolling the
+          full grid below.
+      ======================================================= */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <RecentProjectsDropdown
+          projectType="amivi"
+          basePath="/amivi"
+          label={t('Your Recent AMIVI Lessons')}
+          emptyLabel={t("You haven't created any AMIVI lessons yet.")}
+        />
+        <RecentProjectsDropdown
+          projectType="amico"
+          basePath="/amico"
+          label={t('Your Recent AMICO Creations')}
+          emptyLabel={t("You haven't created any AMICO comics yet.")}
+        />
       </div>
 
       {/* Filters + sort */}

@@ -44,6 +44,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
 import PresentLiveButton from '../components/live/PresentLiveButton';
 import LibraryCategoryPicker from '../components/ui/LibraryCategoryPicker';
+import RecentProjectsDropdown from '../components/ui/RecentProjectsDropdown';
 
 // Shared pager for the Microbit grids (Box 1 / Box 2) — 6 Microbits
 // per page, 3 per row x 2 rows; only rendered when there's more
@@ -1099,6 +1100,18 @@ export default function Amivi() {
       </div>
 
       {/* ======================================================
+          RECENT AMIVI LESSONS — quick access to anything already
+          generated, without a trip through the Library.
+      ======================================================= */}
+
+      <RecentProjectsDropdown
+        projectType="amivi"
+        basePath="/amivi"
+        label={t('Your Recent AMIVI Lessons')}
+        emptyLabel={t("You haven't created any AMIVI lessons yet.")}
+      />
+
+      {/* ======================================================
           INSERT SUBJECT  +  UPLOAD FILE / PROMPT TYPE
       ======================================================= */}
 
@@ -1524,7 +1537,7 @@ export default function Amivi() {
                     <button
                       type="button"
                       onClick={() => openPresentMode('introduce')}
-                      className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-base font-bold rounded-lg flex items-center gap-2 transition-colors"
+                      className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-base font-bold rounded-lg flex items-center gap-2 transition-colors"
                     >
                       <Maximize size={16} />
                       {t('Classroom Mode')}
@@ -1707,7 +1720,7 @@ export default function Amivi() {
               <button
                 type="button"
                 onClick={() => openPresentMode('explain')}
-                className="mt-4 px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl flex items-center gap-2 mx-auto transition-colors"
+                className="mt-4 px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl flex items-center gap-2 mx-auto transition-colors"
               >
                 <Maximize size={18} />
                 {t('Classroom Mode')}
